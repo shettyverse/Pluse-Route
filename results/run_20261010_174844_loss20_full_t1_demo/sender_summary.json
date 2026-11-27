@@ -1,0 +1,8 @@
+{
+  "packets_sent": 4029,
+  "retransmissions": 29,
+  "nacks_received": 29,
+  "start_time": 1791634725.9127638,
+  "end_time": 1791634766.5127637,
+  "retx_enabled": true
+}

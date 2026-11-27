@@ -1,0 +1,13 @@
+{
+  "total_expected": 4000,
+  "unique_received": 4000,
+  "first_pass_received": 3975,
+  "retx_received": 25,
+  "duplicates": 0,
+  "never_delivered": 0,
+  "first_pass_loss_pct": 0.62,
+  "effective_loss_pct": 0.0,
+  "start_time": 1791638097.5064077,
+  "end_time": 1791638138.1064076,
+  "retx_enabled": true
+}

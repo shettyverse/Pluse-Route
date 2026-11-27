@@ -1,0 +1,10 @@
+{
+  "run_id": "run_20261010_162814_loss20_full_t1_demo",
+  "mode": "full",
+  "fault_loss_pct": 20.0,
+  "retx_enabled": true,
+  "reroute_enabled": true,
+  "total_packets": 4000,
+  "rate_pps": 100,
+  "window_sec": 0.5
+}

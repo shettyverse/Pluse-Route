@@ -1,0 +1,23 @@
+{
+  "run_id": "run_20261010_174844_loss20_full_t1_demo",
+  "mode": "full",
+  "fault_loss_pct": 20.0,
+  "t_fault": 1791634735.912764,
+  "t_first_gap": 1791634735.922764,
+  "t_reroute_triggered": 1791634736.922764,
+  "t_reroute_complete": 1791634736.937764,
+  "t_clean": 1791634737.412764,
+  "detection_latency_s": 0.01,
+  "reroute_decision_latency_s": 1.01,
+  "reroute_apply_latency_s": 0.015,
+  "recovery_time_s": 1.5,
+  "loss_pre_fault_pct": 0.1,
+  "loss_before_recovery_pct": 16.0,
+  "loss_after_recovery_pct": 0.0,
+  "effective_loss_pct": 0.0,
+  "first_pass_loss_pct": 0.62,
+  "retransmissions": 29,
+  "duplicates": 0,
+  "mean_latency_ms": 3.0,
+  "p95_latency_ms": 3.903
+}
