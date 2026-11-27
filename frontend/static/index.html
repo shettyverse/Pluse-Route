@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SDN UDP Loss-Recovery Live Dashboard</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app" class="dashboard-root">
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="header-left">
+        <div class="logo-area">
+          <span class="logo-icon">⚡</span>
+          <h1 class="app-title">SDN Loss Recovery</h1>
+        </div>
+        <div class="mode-switch">
+          <button id="btnModeLive" class="mode-btn active" title="Follow live experiments">LIVE</button>
+          <button id="btnModeReplay" class="mode-btn" title="Replay finished run">REPLAY</button>
+        </div>
+        <div class="run-selector-wrap">
+          <select id="runSelect" class="form-select" title="Select Experiment Run">
+            <option value="latest">Latest Run</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="header-center">
+        <!-- Replay controls (visible in Replay mode) -->
+        <div id="replayControls" class="replay-controls hidden">
+          <button id="btnReplayRestart" class="btn-ctrl" title="Restart Replay from Beginning [R]">⏮</button>
+          <button id="btnReplayPlayPause" class="btn-ctrl btn-playpause btn-start" title="Start Replay [Space]">▶ Start Replay</button>
+          <div class="scrubber-wrap">
+            <input type="range" id="timeScrubber" min="0" max="100" value="0" step="0.1" title="Seek [← / →]">
+            <span id="scrubberTime" class="mono-label">00.0s / 00.0s</span>
+          </div>
+          <div class="speed-picker">
+            <label>Speed:</label>
+            <select id="speedSelect" class="form-select form-select-sm">
+              <option value="0.25">0.25x (Slow-Mo)</option>
+              <option value="0.5">0.5x</option>
+              <option value="1" selected>1x</option>
+              <option value="2">2x</option>
+              <option value="5">5x</option>
+              <option value="10">10x</option>
+            </select>
+          </div>
+          <label class="toggle-autopause" title="Automatically pause at Fault Injected, First Gap, Reroute Triggered, and Recovery to explain to your professor">
+            <input type="checkbox" id="chkAutoPause" checked>
+            <span>🎓 Auto-Pause</span>
+          </label>
+        </div>
+
+        <!-- Live controls (visible in Live mode) -->
+        <div id="liveControls" class="live-controls">
+          <button id="btnLivePlayPause" class="btn-ctrl btn-playpause btn-start" title="Start Live Animation [Space]">▶ Start Live</button>
+          <button id="btnLiveCatchUp" class="btn-ctrl btn-catchup hidden" title="Jump to current live time [C]">⚡ Catch Up</button>
+          <span id="liveBadge" class="live-badge"><span class="live-dot"></span> LIVE</span>
+          <div class="delay-slider-wrap">
+            <label for="delaySlider" title="Display buffer delay">Delay: <span id="delayVal">1.5s</span></label>
+            <input type="range" id="delaySlider" min="0.5" max="4.0" step="0.1" value="1.5">
+          </div>
+          <label class="toggle-autopause" title="Automatically pause at Fault Injected, First Gap, Reroute Triggered, and Recovery to explain to your professor">
+            <input type="checkbox" id="chkLiveAutoPause" checked>
+            <span>🎓 Auto-Pause</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <div class="clock-display">
+          <span class="clock-label">VT</span>
+          <span id="virtualClock" class="clock-val mono-digit">t = +00.00 s</span>
+        </div>
+        <div class="connection-status" title="Server Connection">
+          <span id="statusDot" class="status-dot green"></span>
+          <span id="statusText" class="status-text">Connected</span>
+        </div>
+        <button id="btnOpenCompare" class="btn-secondary" title="Compare All Runs">📊 Compare Runs</button>
+      </div>
+    </header>
+
+    <!-- Main Content Grid -->
+    <main class="dashboard-main">
+      <!-- Upper Section: Topology + KPIs -->
+      <section class="section-top">
+        <!-- Topology Card -->
+        <div class="card card-topology">
+          <div class="card-header-bar">
+            <div class="banner-area">
+              <span id="phaseBanner" class="phase-badge phase-waiting">WAITING</span>
+              <span id="runMetaChips" class="run-meta-chips"></span>
+            </div>
+            <div class="stopwatch-area">
+              <span class="stopwatch-title">RECOVERY TIME</span>
+              <span id="stopwatchVal" class="stopwatch-val mono-digit">0.00 s</span>
+            </div>
+          </div>
+          <!-- Interactive Milestone Presentation Alert -->
+          <div id="milestoneAlert" class="milestone-alert hidden">
+            <div class="milestone-alert-left">
+              <span class="milestone-pulse-icon">⏸</span>
+              <div class="milestone-alert-texts">
+                <span id="milestoneAlertTitle" class="milestone-alert-title">PAUSED AT MILESTONE</span>
+                <span id="milestoneAlertDetail" class="milestone-alert-detail">Explain this phase to your professor, then press Continue</span>
+              </div>
+            </div>
+            <button id="btnMilestoneContinue" class="btn-milestone-continue" title="Continue simulation [Space]">Continue ▶ (Space)</button>
+          </div>
+          <div class="topology-stage-wrap" id="topologyContainer">
+            <!-- SVG Static network + Canvas particle layer -->
+            <svg id="topologySvg" viewBox="0 0 1000 440" preserveAspectRatio="xMidYMid meet"></svg>
+            <canvas id="particleCanvas" width="1000" height="440"></canvas>
+          </div>
+        </div>
+
+        <!-- KPI Cards Column -->
+        <div class="kpi-column">
+          <div class="kpi-card" id="kpiLossCard">
+            <span class="kpi-label">Current Window Loss</span>
+            <div class="kpi-value-row">
+              <span id="kpiLoss" class="kpi-value mono-digit">0.0%</span>
+              <span id="kpiLossBar" class="kpi-status-badge badge-ok">Normal</span>
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <span class="kpi-label">Active Flow Path</span>
+            <div class="kpi-value-row">
+              <span id="kpiPath" class="kpi-path-badge primary">Primary (s1-s2-s4)</span>
+            </div>
+          </div>
+
+          <div class="kpi-grid-2x2">
+            <div class="kpi-card-mini">
+              <span class="kpi-label">Packets Sent</span>
+              <span id="kpiSent" class="kpi-mini-val mono-digit">0</span>
+            </div>
+            <div class="kpi-card-mini">
+              <span class="kpi-label">Delivered (1st)</span>
+              <span id="kpiDelivered" class="kpi-mini-val mono-digit">0.0%</span>
+            </div>
+            <div class="kpi-card-mini">
+              <span class="kpi-label">Retransmissions</span>
+              <span id="kpiRetx" class="kpi-mini-val mono-digit text-retx">0</span>
+            </div>
+            <div class="kpi-card-mini">
+              <span class="kpi-label">NACKs Sent</span>
+              <span id="kpiNacks" class="kpi-mini-val mono-digit text-nack">0</span>
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <span class="kpi-label">Rolling Latency (1st Pass)</span>
+            <div class="kpi-value-row">
+              <span id="kpiLatency" class="kpi-value mono-digit">-- ms</span>
+              <span class="kpi-subtext">mean of last 100 pkts</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Middle Section: Milestone Progress Bar -->
+      <section class="section-milestones">
+        <div class="milestones-bar">
+          <div class="milestone-chip" id="mFault">
+            <span class="m-step">1</span>
+            <div class="m-info">
+              <span class="m-name">Fault Injected</span>
+              <span class="m-time" id="mFaultTime">--</span>
+            </div>
+          </div>
+          <span class="m-arrow">→</span>
+          <div class="milestone-chip" id="mGap">
+            <span class="m-step">2</span>
+            <div class="m-info">
+              <span class="m-name">First Gap</span>
+              <span class="m-time" id="mGapTime">--</span>
+            </div>
+            <span class="m-delta" id="mGapDelta"></span>
+          </div>
+          <span class="m-arrow">→</span>
+          <div class="milestone-chip" id="mTrigger">
+            <span class="m-step">3</span>
+            <div class="m-info">
+              <span class="m-name">Reroute Triggered</span>
+              <span class="m-time" id="mTriggerTime">--</span>
+            </div>
+            <span class="m-delta" id="mTriggerDelta"></span>
+          </div>
+          <span class="m-arrow">→</span>
+          <div class="milestone-chip" id="mComplete">
+            <span class="m-step">4</span>
+            <div class="m-info">
+              <span class="m-name">Reroute Complete</span>
+              <span class="m-time" id="mCompleteTime">--</span>
+            </div>
+            <span class="m-delta" id="mCompleteDelta"></span>
+          </div>
+          <span class="m-arrow">→</span>
+          <div class="milestone-chip" id="mClean">
+            <span class="m-step">5</span>
+            <div class="m-info">
+              <span class="m-name">Traffic Clean</span>
+              <span class="m-time" id="mCleanTime">--</span>
+            </div>
+            <span class="m-delta highlight" id="mCleanDelta"></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Lower Section: Chart + Packet Matrix + Event Feed -->
+      <section class="section-bottom">
+        <!-- Live Loss Chart -->
+        <div class="card card-chart">
+          <div class="card-header">
+            <h3>Live Window Loss Timeline</h3>
+            <span class="card-sub">0.5s windows · Threshold (10%) · Clean (1%)</span>
+          </div>
+          <div class="canvas-chart-wrap" id="chartContainer">
+            <canvas id="lossChartCanvas"></canvas>
+            <div id="chartTooltip" class="chart-tooltip hidden"></div>
+          </div>
+        </div>
+
+        <!-- 4000-cell Packet Matrix -->
+        <div class="card card-matrix">
+          <div class="card-header">
+            <h3>Packet Matrix (4000 seqs)</h3>
+            <div class="matrix-legend">
+              <span class="leg-item"><span class="leg-dot dot-delivered"></span> Delivered</span>
+              <span class="leg-item"><span class="leg-dot dot-retx"></span> Recovered</span>
+              <span class="leg-item"><span class="leg-dot dot-lost"></span> Lost</span>
+              <span class="leg-item"><span class="leg-dot dot-sent"></span> In-flight</span>
+            </div>
+          </div>
+          <div class="canvas-matrix-wrap" id="matrixContainer">
+            <canvas id="matrixCanvas"></canvas>
+            <div id="matrixTooltip" class="chart-tooltip hidden"></div>
+          </div>
+        </div>
+
+        <!-- Event Feed -->
+        <div class="card card-feed">
+          <div class="card-header">
+            <h3>Event Feed</h3>
+            <label class="feed-filter-toggle">
+              <input type="checkbox" id="chkFilterNoisy" checked> Hide high-frequency
+            </label>
+          </div>
+          <div class="feed-list" id="feedList">
+            <!-- Events injected dynamically -->
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Slide-in Results Panel -->
+    <aside id="resultsPanel" class="results-panel">
+      <div class="results-header">
+        <h2>Run Results & Performance</h2>
+        <button id="btnCloseResults" class="btn-close" title="Close Panel">✕</button>
+      </div>
+      <div class="results-content" id="resultsContent">
+        <!-- Injected by results.js -->
+      </div>
+    </aside>
+
+    <!-- Compare Runs Modal -->
+    <div id="compareModal" class="modal-backdrop hidden">
+      <div class="modal-dialog">
+        <div class="modal-header">
+          <h2>Benchmark Comparison (All Runs)</h2>
+          <button id="btnCloseCompare" class="btn-close">✕</button>
+        </div>
+        <div class="modal-body" id="compareBody">
+          <!-- Charts drawn by results.js -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Image Lightbox Modal -->
+    <div id="lightboxModal" class="modal-backdrop hidden">
+      <div class="lightbox-dialog">
+        <button id="btnCloseLightbox" class="btn-close">✕</button>
+        <img id="lightboxImg" src="" alt="Run Graph">
+      </div>
+    </div>
+  </div>
+
+  <!-- Vanilla ES Module Bootstrap -->
+  <script type="module" src="main.js"></script>
+</body>
+</html>
